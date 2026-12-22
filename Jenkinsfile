@@ -52,37 +52,73 @@ pipeline {
 
         stage('Verify Deployment') {
             steps {
-                powershell '''
-                    $success = $false
 
-                    for ($i = 0; $i -lt 15; $i++) {
-                        try {
-                            $response = Invoke-WebRequest
-                                -Uri "http://localhost:8081/api/employees"
-                                -TimeoutSec 3
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'employee-api-credentials',
+                        usernameVariable: 'API_USER',
+                        passwordVariable: 'API_PASSWORD'
+                    )
+                ]) {
 
-                            if ($response.StatusCode -eq 200) {
-                                $success = $true
-                                break
+                    powershell '''
+                        $url = "http://localhost:8081/api/employees"
+
+                        $pair = "$env:API_USER`:$env:API_PASSWORD"
+
+                        $bytes = [System.Text.Encoding]::ASCII.GetBytes($pair)
+
+                        $encoded = [Convert]::ToBase64String($bytes)
+
+                        $headers = @{
+                            Authorization = "Basic $encoded"
+                        }
+
+                        $success = $false
+
+                        for ($i = 1; $i -le 15; $i++) {
+
+                            try {
+
+                                $response = Invoke-WebRequest `
+                                    -Uri $url `
+                                    -Headers $headers `
+                                    -UseBasicParsing `
+                                    -TimeoutSec 5
+
+                                if ($response.StatusCode -eq 200) {
+
+                                    Write-Host "API Response: $($response.Content)"
+
+                                    $success = $true
+                                    break
+                                }
+
+                            }
+                            catch {
+
+                                Write-Host "Waiting for application... Attempt $i"
+
+                                Start-Sleep -Seconds 2
                             }
                         }
-                        catch {
-                            Start-Sleep -Seconds 2
+
+                        if (-not $success) {
+
+                            docker logs employee-container
+
+                            throw "Deployment verification failed"
                         }
-                    }
 
-                    if (-not $success) {
-                        docker logs employee-container
-                        throw "Deployment verification failed"
-                    }
-
-                    Write-Host "Application deployed successfully"
-                '''
+                        Write-Host "Application deployed successfully!"
+                    '''
+                }
             }
         }
     }
 
     post {
+
         success {
             echo 'Employee CI/CD Pipeline SUCCESS'
         }

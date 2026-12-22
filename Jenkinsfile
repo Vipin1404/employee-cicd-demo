@@ -58,7 +58,7 @@ pipeline {
                     for ($i = 0; $i -lt 15; $i++) {
                         try {
                             $response = Invoke-WebRequest `
-                                -Uri "http://localhost:8081/employees" `
+                                -Uri "http://localhost:8081/api/employees" `
                                 -TimeoutSec 3
 
                             if ($response.StatusCode -eq 200) {

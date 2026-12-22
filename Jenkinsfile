@@ -7,7 +7,6 @@ pipeline {
         jdk 'JDK17'
         maven 'm3'
     }
-    }
 
     environment {
         IMAGE_NAME = 'employee-app'
@@ -18,55 +17,66 @@ pipeline {
 
         stage('Git Checkout') {
             steps {
-                echo 'Pulling source code from GitHub'
+                echo 'Getting source code from GitHub'
                 checkout scm
             }
         }
 
-        stage('Maven Build and Test') {
+        stage('Maven Build') {
             steps {
                 echo 'Building Employee application'
-                sh 'mvn clean test package'
+                bat 'mvn clean test package'
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Docker Build') {
             steps {
-                echo 'Creating Docker image'
-                sh 'docker build -t employee-app:latest .'
+                echo 'Building Docker image'
+                bat 'docker build -t %IMAGE_NAME%:latest .'
             }
         }
 
-        stage('Deploy Docker Container') {
+        stage('Stop Old Container') {
+            steps {
+                bat 'docker rm -f %CONTAINER_NAME% || exit /b 0'
+            }
+        }
+
+        stage('Deploy Application') {
             steps {
                 echo 'Deploying Employee application'
 
-                sh '''
-                    docker rm -f employee-container || true
-
-                    docker run -d \
-                    --name employee-container \
-                    -p 8080:8080 \
-                    employee-app:latest
-                '''
+                bat 'docker run -d --name %CONTAINER_NAME% -p 8081:8080 %IMAGE_NAME%:latest'
             }
         }
 
         stage('Verify Deployment') {
             steps {
-                echo 'Checking application'
+                powershell '''
+                    $success = $false
 
-                sh '''
-                    for i in $(seq 1 15); do
-                        if curl -fsS http://localhost:8080/employees; then
-                            exit 0
-                        fi
-                        sleep 2
-                    done
+                    for ($i = 0; $i -lt 15; $i++) {
+                        try {
+                            $response = Invoke-WebRequest `
+                                -Uri "http://localhost:8081/employees" `
+                                -TimeoutSec 3
 
-                    echo "Application health check failed"
-                    docker logs employee-container
-                    exit 1
+                            if ($response.StatusCode -eq 200) {
+                                $success = $true
+                                break
+                            }
+                        }
+                        catch {
+                            Start-Sleep -Seconds 2
+                        }
+                    }
+
+                    if (-not $success) {
+                        docker logs employee-container
+                        throw "Deployment verification failed"
+                    }
+
+                    Write-Host "Application deployed successfully"
                 '''
             }
         }
@@ -74,15 +84,15 @@ pipeline {
 
     post {
         success {
-            echo 'Employee CI/CD Pipeline Successful!'
+            echo 'Employee CI/CD Pipeline SUCCESS'
         }
 
         failure {
-            echo 'Employee CI/CD Pipeline Failed!'
+            echo 'Employee CI/CD Pipeline FAILED'
         }
 
         always {
             echo 'Pipeline execution completed'
         }
     }
-
+}

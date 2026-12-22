@@ -5,7 +5,8 @@ pipeline {
 
     tools {
         jdk 'JDK17'
-        maven 'Maven3'
+        maven 'm3'
+    }
     }
 
     environment {
